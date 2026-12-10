@@ -123,7 +123,7 @@ def save_provider_output(
     response: dict[str, Any],
     run_id: str,
 ) -> int:
-    folder = Path(provider)
+    folder = Path("articles") / provider
     folder.mkdir(parents=True, exist_ok=True)
     raw_path = folder / f"{run_id}_response.json"
     raw_path.write_text(
@@ -151,7 +151,7 @@ def save_provider_output(
         )
         (folder / filename).write_text(document, encoding="utf-8")
 
-    print(f"{provider}: saved {len(records)} result(s) in .\\{provider}\\")
+    print(f"{provider}: saved {len(records)} result(s) in .\\articles\\{provider}\\")
     return len(records)
 
 

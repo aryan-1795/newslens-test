@@ -43,9 +43,9 @@ Candidate result title: {article.get('title', '')}
 Candidate result URL: {article.get('url', '')}
 Published date: {article.get('published_date', 'Unknown')}
 
-Use Google Search to inspect the candidate result and independently check the
-claim indicated by the query and result title. Do not assume a title or URL alone
-proves a claim.
+Before deciding, you MUST use the browser_search tool to search for the claim in
+the user's query and inspect the candidate result. Do not answer from memory or
+assume a title or URL alone proves a claim.
 Reply exactly TRUE only if BOTH conditions hold:
 1. This is an actual news report materially relevant to the search topic, not a profile,
    directory, social account, generic biography, or unrelated page.
@@ -54,14 +54,34 @@ Reply exactly TRUE only if BOTH conditions hold:
 Reply exactly NOT TRUE if either condition fails, the claim is contradicted, or evidence
 is insufficient. Do not explain your answer. Output only TRUE or NOT TRUE."""
 
-    response = groq_client.chat.completions.create(
-        model=GROQ_MODEL,
-        messages=[{"role": "user", "content": prompt}],
-        tools=[{"type": "browser_search"}],
-        tool_choice="required",
-        reasoning_effort="low",
-        max_completion_tokens=2048,
-    )
+    request = {
+        "model": GROQ_MODEL,
+        "tools": [{"type": "browser_search"}],
+        "tool_choice": "required",
+        "reasoning_effort": "low",
+        "max_completion_tokens": 2048,
+    }
+    try:
+        response = groq_client.chat.completions.create(
+            messages=[{"role": "user", "content": prompt}],
+            **request,
+        )
+    except Exception as exc:
+        # A required tool call can occasionally be skipped by the model. Retry
+        # once with a short, explicit search instruction instead of labeling it.
+        if "Tool choice is required" not in str(exc) or "did not call a tool" not in str(exc):
+            raise
+        retry_prompt = (
+            f"Use browser_search to search this claim before judging it: {query}. "
+            f"Check this result: {article.get('title', '')} {article.get('url', '')}. "
+            "Return exactly TRUE only if it is a relevant news report and reliable "
+            "independent sources confirm the claim. Otherwise return exactly NOT TRUE. "
+            "Do not provide any other text."
+        )
+        response = groq_client.chat.completions.create(
+            messages=[{"role": "user", "content": retry_prompt}],
+            **request,
+        )
     answer = response.choices[0].message.content or ""
     first_line = answer.strip().splitlines()[0] if answer.strip() else ""
     match = re.match(r"\s*(NOT\s+TRUE|TRUE)\b", first_line.upper())
@@ -173,13 +193,13 @@ def main() -> int:
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=Path("articles"),
-        help="Directory for article text files (default: ./articles).",
+        default=Path("articles") / "tavily",
+        help="Directory for article text files (default: ./articles/tavily).",
     )
     parser.add_argument(
         "--verify-existing",
         action="store_true",
-        help="Verify existing top-level .txt files and move NOT TRUE files into articles/rejected/.",
+        help="Verify existing top-level .txt files and move NOT TRUE files into articles/tavily/rejected/.",
     )
     args = parser.parse_args()
 

@@ -2,7 +2,4 @@
 .venv/
 venv/
 articles/
-tavily/
-serper/
-firecrawl/
 __pycache__/
